@@ -1,9 +1,9 @@
 services:
   storage:
-    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
     volumes:
       - ${DATA_DIR:-./data}:/data
-    command: azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --location /data
+    command: azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --location /data --skipApiVersionCheck
     healthcheck:
       test: nc 127.0.0.1 10000 -z
       interval: 1s
