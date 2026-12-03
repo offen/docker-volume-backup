@@ -515,13 +515,6 @@ If you need to confirm what the container actually loaded, see [Show loaded conf
 
 # ---
 
-# (Optional) Custom Google Drive API endpoint. This is primarily for testing with a mock server.
-# Example: "http://localhost:8080/drive/v3"
-#
-# GOOGLE_DRIVE_ENDPOINT=""
-
-# ---
-
 # (Optional) Custom token URL for Google Drive authentication. This is primarily for testing with a mock server.
 # Example: "http://localhost:8080/token"
 #

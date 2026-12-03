@@ -12,12 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"crypto/tls"
-	"net/http"
-
 	"github.com/offen/docker-volume-backup/internal/errwrap"
 	"github.com/offen/docker-volume-backup/internal/storage"
-	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/drive/v3"
 	"google.golang.org/api/option"
@@ -61,12 +57,6 @@ func NewStorageBackend(opts Config, logFunc storage.Log) (storage.Backend, error
 	var clientOptions []option.ClientOption
 	if opts.Endpoint != "" {
 		clientOptions = append(clientOptions, option.WithEndpoint(opts.Endpoint))
-		// Insecure transport for http mock server
-		insecureTransport := &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		}
-		insecureClient := &http.Client{Transport: insecureTransport}
-		ctx = context.WithValue(ctx, oauth2.HTTPClient, insecureClient)
 	}
 	clientOptions = append(clientOptions, option.WithTokenSource(config.TokenSource(ctx)))
 
