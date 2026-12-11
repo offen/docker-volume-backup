@@ -470,6 +470,15 @@ If you need to confirm what the container actually loaded, see [Show loaded conf
 
 ########### GOOGLE DRIVE STORAGE
 
+# Note: Google Drive storage requires a Google Workspace account. Backups are
+# uploaded by a service account that uses domain-wide delegation to act on behalf
+# of a user in your Workspace domain (see GOOGLE_DRIVE_IMPERSONATE_SUBJECT).
+# Personal Google accounts (e.g. @gmail.com) are not supported: domain-wide
+# delegation is not available for them, and a service account cannot upload to a
+# personal Drive folder shared with it, because service accounts have no storage quota.
+
+# ---
+
 # The JSON credentials for a Google service account with access to Google Drive.
 # You can provide either:
 # 1. The actual JSON content directly
