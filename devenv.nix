@@ -1,5 +1,0 @@
-{ ... }:
-
-{
-  languages.go.enable = true;
-}
