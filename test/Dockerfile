@@ -1,4 +1,4 @@
-FROM docker:29.2-dind
+FROM docker:29.10-dind
 
 RUN apk add \
   age \
