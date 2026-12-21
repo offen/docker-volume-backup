@@ -100,6 +100,8 @@ func parseAgeRecipient(arg string) (age.Recipient, error) {
 	// This logic is adapted from what the age CLI is doing
 	// stripping some special cases
 	switch {
+	case strings.HasPrefix(arg, "age1pq1"):
+		return age.ParseHybridRecipient(arg)
 	case strings.HasPrefix(arg, "age1"):
 		return age.ParseX25519Recipient(arg)
 	case strings.HasPrefix(arg, "ssh-"):
