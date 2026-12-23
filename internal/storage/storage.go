@@ -4,6 +4,7 @@
 package storage
 
 import (
+	"path"
 	"time"
 
 	"github.com/offen/docker-volume-backup/internal/errwrap"
@@ -20,6 +21,17 @@ type Backend interface {
 type StorageBackend struct {
 	DestinationPath string
 	Log             Log
+}
+
+// ObjectPrefix returns the prefix for looking up pruning candidates in an object
+// storage. Object keys are matched by prefix only, so a destination path has to
+// end with a slash. Otherwise `backup` would also select `backup-other/file`.
+func (b *StorageBackend) ObjectPrefix(pruningPrefix string) string {
+	prefix := path.Join(b.DestinationPath, pruningPrefix)
+	if pruningPrefix == "" && prefix != "" && prefix != "/" {
+		return prefix + "/"
+	}
+	return prefix
 }
 
 type LogLevel int
