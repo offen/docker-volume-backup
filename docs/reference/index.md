@@ -613,7 +613,7 @@ If you need to confirm what the container actually loaded, see [Show loaded conf
 
 # Backups can be encrypted asymmetrically using age in case publickeys are given.
 # Multiple keys need to be provided as a comma separated list. Right now, this
-# supports `age` and `ssh` keys
+# supports `age`, `age1pq1` and `ssh` keys
 
 # AGE_PUBLIC_KEYS=""
 
