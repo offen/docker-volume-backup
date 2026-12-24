@@ -197,6 +197,9 @@ func (c *CertDecoder) Decode(v string) error {
 		content = []byte(v)
 	}
 	block, _ := pem.Decode(content)
+	if block == nil {
+		return errwrap.Wrap(nil, "no PEM encoded certificate found, expected a PEM string or the path to a PEM file")
+	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
 		return errwrap.Wrap(err, "error parsing certificate")
