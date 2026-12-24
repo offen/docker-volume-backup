@@ -38,6 +38,10 @@ type Config struct {
 
 // NewStorageBackend creates and initializes a new Dropbox storage backend.
 func NewStorageBackend(opts Config, logFunc storage.Log) (storage.Backend, error) {
+	if err := validateConfig(opts); err != nil {
+		return nil, err
+	}
+
 	tokenUrl, _ := url.JoinPath(opts.OAuth2Endpoint, "oauth2/token")
 
 	conf := &oauth2.Config{
@@ -74,7 +78,7 @@ func NewStorageBackend(opts Config, logFunc storage.Log) (storage.Backend, error
 
 	return &dropboxStorage{
 		StorageBackend: &storage.StorageBackend{
-			DestinationPath: opts.RemotePath,
+			DestinationPath: normalizeRemotePath(opts.RemotePath),
 			Log:             logFunc,
 		},
 		client:           client,
@@ -82,27 +86,100 @@ func NewStorageBackend(opts Config, logFunc storage.Log) (storage.Backend, error
 	}, nil
 }
 
+func validateConfig(opts Config) error {
+	var missing []string
+	if opts.AppKey == "" {
+		missing = append(missing, "DROPBOX_APP_KEY")
+	}
+	if opts.AppSecret == "" {
+		missing = append(missing, "DROPBOX_APP_SECRET")
+	}
+	if opts.RefreshToken == "" {
+		missing = append(missing, "DROPBOX_REFRESH_TOKEN")
+	}
+	if len(missing) > 0 {
+		return errwrap.Wrap(nil, fmt.Sprintf("missing required configuration: %s", strings.Join(missing, ", ")))
+	}
+	return nil
+}
+
+// splitNamespacePath splits a Dropbox namespace path ("ns:<digits>" or
+// "ns:<digits>/...") into its namespace prefix and subpath.
+func splitNamespacePath(p string) (prefix, subpath string, ok bool) {
+	after, ok := strings.CutPrefix(p, "ns:")
+	if !ok {
+		return "", "", false
+	}
+	id, subpath, _ := strings.Cut(after, "/")
+	if id == "" || strings.TrimLeft(id, "0123456789") != "" {
+		return "", "", false
+	}
+	return "ns:" + id, subpath, true
+}
+
+// normalizeRemotePath converts a user-configured remote path into the format
+// expected by Dropbox API v2: "" for root, "/dir/..." for regular folders, or
+// "ns:<id>" / "ns:<id>/dir/..." for namespace paths.
+func normalizeRemotePath(remotePath string) string {
+	prefix, subpath, isNamespace := splitNamespacePath(remotePath)
+	if !isNamespace {
+		subpath = remotePath
+	}
+	cleaned := path.Clean("/" + subpath)
+	if cleaned == "/" {
+		return prefix
+	}
+	return prefix + cleaned
+}
+
+// shouldCreateFolder reports whether DestinationPath refers to a subfolder that
+// needs to be created before uploading. Root ("") and bare namespace roots
+// ("ns:<id>") already exist and are rejected by files/create_folder_v2.
+func (b *dropboxStorage) shouldCreateFolder() bool {
+	if _, subpath, isNamespace := splitNamespacePath(b.DestinationPath); isNamespace {
+		return subpath != ""
+	}
+	return b.DestinationPath != ""
+}
+
+// remoteFilePath returns the Dropbox API path for a file inside DestinationPath.
+func (b *dropboxStorage) remoteFilePath(name string) string {
+	if _, _, isNamespace := splitNamespacePath(b.DestinationPath); isNamespace {
+		return path.Join(b.DestinationPath, name)
+	}
+	return path.Join("/", b.DestinationPath, name)
+}
+
+func (b *dropboxStorage) displayPath() string {
+	if b.DestinationPath == "" {
+		return "/"
+	}
+	return b.DestinationPath
+}
+
 // Name returns the name of the storage backend
 func (b *dropboxStorage) Name() string {
 	return "Dropbox"
 }
 
-// Copy copies the given file to the WebDav storage backend.
+// Copy copies the given file to the Dropbox storage backend.
 func (b *dropboxStorage) Copy(file string) (returnErr error) {
 	_, name := path.Split(file)
 
-	folderArg := files.NewCreateFolderArg(b.DestinationPath)
-	if _, err := b.client.CreateFolderV2(folderArg); err != nil {
-		switch err := err.(type) {
-		case files.CreateFolderV2APIError:
-			if err.EndpointError.Path.Tag != files.WriteErrorConflict {
+	if b.shouldCreateFolder() {
+		folderArg := files.NewCreateFolderArg(b.DestinationPath)
+		if _, err := b.client.CreateFolderV2(folderArg); err != nil {
+			switch err := err.(type) {
+			case files.CreateFolderV2APIError:
+				if err.EndpointError.Path.Tag != files.WriteErrorConflict {
+					returnErr = errwrap.Wrap(err, fmt.Sprintf("error creating directory '%s'", b.DestinationPath))
+					return
+				}
+				b.Log(storage.LogLevelInfo, b.Name(), "Destination path '%s' already exists, no new directory required.", b.DestinationPath)
+			default:
 				returnErr = errwrap.Wrap(err, fmt.Sprintf("error creating directory '%s'", b.DestinationPath))
 				return
 			}
-			b.Log(storage.LogLevelInfo, b.Name(), "Destination path '%s' already exists, no new directory required.", b.DestinationPath)
-		default:
-			returnErr = errwrap.Wrap(err, fmt.Sprintf("error creating directory '%s'", b.DestinationPath))
-			return
 		}
 	}
 
@@ -116,7 +193,7 @@ func (b *dropboxStorage) Copy(file string) (returnErr error) {
 	}()
 
 	// Start new upload session and get session id
-	b.Log(storage.LogLevelInfo, b.Name(), "Starting upload session for backup '%s' at path '%s'.", file, b.DestinationPath)
+	b.Log(storage.LogLevelInfo, b.Name(), "Starting upload session for backup '%s' at path '%s'.", file, b.displayPath())
 
 	var sessionId string
 	uploadSessionStartArg := files.NewUploadSessionStartArg()
@@ -201,14 +278,14 @@ loop:
 	_, err = b.client.UploadSessionFinish(
 		files.NewUploadSessionFinishArg(
 			files.NewUploadSessionCursor(sessionId, 0),
-			files.NewCommitInfo(path.Join(b.DestinationPath, name)),
+			files.NewCommitInfo(b.remoteFilePath(name)),
 		), nil)
 	if err != nil {
 		returnErr = errwrap.Wrap(err, "error finishing the upload session")
 		return
 	}
 
-	b.Log(storage.LogLevelInfo, b.Name(), "Uploaded a copy of backup '%s' at path '%s'.", file, b.DestinationPath)
+	b.Log(storage.LogLevelInfo, b.Name(), "Uploaded a copy of backup '%s' at path '%s'.", file, b.displayPath())
 
 	return nil
 }
@@ -254,7 +331,7 @@ func (b *dropboxStorage) Prune(deadline time.Time, pruningPrefix string) (*stora
 
 	pruneErr := b.DoPrune(b.Name(), len(matches), lenCandidates, deadline, func() error {
 		for _, match := range matches {
-			if _, err := b.client.DeleteV2(files.NewDeleteArg(path.Join(b.DestinationPath, match.Name))); err != nil {
+			if _, err := b.client.DeleteV2(files.NewDeleteArg(b.remoteFilePath(match.Name))); err != nil {
 				return errwrap.Wrap(err, "error removing file from Dropbox storage")
 			}
 		}
