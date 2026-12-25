@@ -112,17 +112,23 @@ func (b *googleDriveStorage) Copy(file string) (returnErr error) {
 	return nil
 }
 
+// pruneQuery returns the search query for pruning candidates. Only files that
+// are direct children of the folder Copy uploads to qualify. Folders are left
+// out as deleting one also deletes its contents.
+func pruneQuery(folderID, pruningPrefix string) string {
+	if folderID == "" {
+		folderID = "root"
+	}
+	return fmt.Sprintf(
+		"'%s' in parents and mimeType != 'application/vnd.google-apps.folder' and name contains '%s' and trashed = false",
+		folderID,
+		pruningPrefix,
+	)
+}
+
 // Prune rotates away backups according to the configuration and provided deadline for the Google Drive storage backend.
 func (b *googleDriveStorage) Prune(deadline time.Time, pruningPrefix string) (*storage.PruneStats, error) {
-	parentID := b.DestinationPath
-	if parentID == "" {
-		parentID = "root"
-	}
-
-	query := fmt.Sprintf("name contains '%s' and trashed = false", pruningPrefix)
-	if parentID != "root" {
-		query = fmt.Sprintf("'%s' in parents and (%s)", parentID, query)
-	}
+	query := pruneQuery(b.DestinationPath, pruningPrefix)
 
 	var allFiles []*drive.File
 	pageToken := ""
