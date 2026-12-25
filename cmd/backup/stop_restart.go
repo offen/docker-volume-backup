@@ -360,7 +360,7 @@ func (s *script) stopContainersAndServices() (func() error, error) {
 					defer wg.Done()
 					warnings, err := scaleService(s.cli, svc.serviceID, svc.initialReplicaCount)
 					if err != nil {
-						scaleDownErrors.append(err)
+						scaleUpErrors.append(err)
 						return
 					}
 
