@@ -441,19 +441,25 @@ If you need to confirm what the container actually loaded, see [Show loaded conf
 
 ########### DROPBOX STORAGE
 
-# Absolute remote path in your Dropbox where the backups shall be stored.
-# Note: Use your app's subpath in Dropbox, if it doesn't have global access.
-# Consult the README for further information.
+# Remote path in your Dropbox where the backups shall be stored.
+# If your Dropbox app uses "App folder" access, this path is relative to your
+# app's folder (e.g. "/my/directory" uploads to "/Apps/<your-app>/my/directory").
+# If your Dropbox app uses "Full Dropbox" access, this path is relative to your
+# Dropbox root. Leave empty (or set to "/") to upload directly to the root.
 # Example: "/my/directory"
 
 # DROPBOX_REMOTE_PATH=""
 
 # ---
 
-# App key and app secret from your app created at https://www.dropbox.com/developers/apps
+# App key, app secret and OAuth2 refresh token for your Dropbox app.
+# All three values are required to enable the Dropbox storage backend.
+# See https://offen.github.io/docker-volume-backup/how-tos/set-up-dropbox.html
+# for instructions on how to create an app and obtain a refresh token.
 
 # DROPBOX_APP_KEY=""
 # DROPBOX_APP_SECRET=""
+# DROPBOX_REFRESH_TOKEN=""
 
 # ---
 
@@ -461,12 +467,6 @@ If you need to confirm what the container actually loaded, see [Show loaded conf
 # Values above 6 usually result in no enhancements.
 
 # DROPBOX_CONCURRENCY_LEVEL="6"
-
-# ---
-
-# Refresh token to request new short-lived tokens (OAuth2). Consult README to see how to get one.
-
-# DROPBOX_REFRESH_TOKEN=""
 
 ########### GOOGLE DRIVE STORAGE
 

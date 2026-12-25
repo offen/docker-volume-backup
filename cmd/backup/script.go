@@ -242,7 +242,7 @@ func (s *script) init() error {
 		s.storages = append(s.storages, azureBackend)
 	}
 
-	if s.c.DropboxRefreshToken != "" && s.c.DropboxAppKey != "" && s.c.DropboxAppSecret != "" {
+	if s.c.DropboxRefreshToken != "" || s.c.DropboxAppKey != "" || s.c.DropboxAppSecret != "" {
 		dropboxConfig := dropbox.Config{
 			Endpoint:         s.c.DropboxEndpoint,
 			OAuth2Endpoint:   s.c.DropboxOAuth2Endpoint,
