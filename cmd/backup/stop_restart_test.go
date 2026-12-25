@@ -2,8 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/api/types/system"
@@ -215,5 +222,68 @@ func TestIsSwarm(t *testing.T) {
 				t.Errorf("Expected %v, got %v", test.expected, result)
 			}
 		})
+	}
+}
+
+func TestRestartReportsScaleUpError(t *testing.T) {
+	replicas := uint64(1)
+	service := swarm.Service{
+		ID: "test-service",
+		Spec: swarm.ServiceSpec{
+			Annotations: swarm.Annotations{
+				Labels: map[string]string{"docker-volume-backup.stop-during-backup": "true"},
+			},
+			Mode: swarm.ServiceMode{Replicated: &swarm.ReplicatedService{Replicas: &replicas}},
+			// keeps the progress check from waiting for the default 5s
+			UpdateConfig: &swarm.UpdateConfig{Monitor: time.Nanosecond},
+		},
+	}
+
+	// a minimal Docker API that accepts the scale down and rejects the scale up
+	updates := 0
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var response any = []any{}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/_ping"):
+			w.Header().Set("Api-Version", client.MaxAPIVersion)
+		case strings.HasSuffix(r.URL.Path, "/info"):
+			response = system.Info{Swarm: swarm.Info{LocalNodeState: swarm.LocalNodeStateActive, ControlAvailable: true}}
+		case strings.HasSuffix(r.URL.Path, "/services"):
+			response = []swarm.Service{service}
+		case strings.HasSuffix(r.URL.Path, "/services/test-service"):
+			response = service
+		case strings.HasSuffix(r.URL.Path, "/services/test-service/update"):
+			updates++
+			response = swarm.ServiceUpdateResponse{}
+			if updates > 1 {
+				w.WriteHeader(http.StatusInternalServerError)
+				response = map[string]string{"message": "update out of sequence"}
+			}
+			var spec swarm.ServiceSpec
+			if err := json.NewDecoder(r.Body).Decode(&spec); err == nil {
+				service.Spec = spec
+			}
+		}
+		_ = json.NewEncoder(w).Encode(response)
+	}))
+	defer api.Close()
+
+	cli, err := client.New(client.WithHost("tcp://" + api.Listener.Addr().String()))
+	if err != nil {
+		t.Fatalf("Unexpected error %v", err)
+	}
+	s := &script{
+		cli:    cli,
+		c:      &Config{BackupStopDuringBackupLabel: "true", BackupStopDuringBackupNoRestartLabel: "true", BackupStopServiceTimeout: time.Minute},
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		stats:  &Stats{},
+	}
+
+	restart, err := s.stopContainersAndServices()
+	if err != nil {
+		t.Fatalf("Unexpected error scaling down %v", err)
+	}
+	if err := restart(); err == nil || !strings.Contains(err.Error(), "update out of sequence") {
+		t.Errorf("Expected the scale up error to be returned, got %v", err)
 	}
 }
