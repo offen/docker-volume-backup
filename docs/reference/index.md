@@ -244,8 +244,8 @@ If you need to confirm what the container actually loaded, see [Show loaded conf
 # Setting this variable will change the S3 default part size for the copy step.
 # This value is useful when you want to upload large files.
 # NB: While using Scaleway as S3 provider, be aware that the parts counter is set to 1.000.
-# While Minio uses a hard coded value to 10.000. As a workaround, try to set a higher value.
-# Defaults to "16" (MB) if unset (from minio), you can set this value according to your needs.
+# While the S3 client uses a hard coded value of 10.000. As a workaround, try to set a higher value.
+# Defaults to "16" (MB) if unset, you can set this value according to your needs.
 # The unit is in MB and an integer.
 
 # AWS_PART_SIZE="16"
