@@ -3,7 +3,15 @@
 
 package storage
 
-import "testing"
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+)
 
 func TestObjectPrefix(t *testing.T) {
 	tests := []struct {
@@ -29,4 +37,34 @@ func TestObjectPrefix(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLogProgress(t *testing.T) {
+	file, err := os.Create(filepath.Join(t.TempDir(), "backup.tar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	if err := file.Truncate(4 << 20); err != nil {
+		t.Fatal(err)
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		var lines []string
+		b := &StorageBackend{Log: func(_ LogLevel, _ string, msg string, params ...any) {
+			lines = append(lines, fmt.Sprintf(msg, params...))
+		}}
+
+		stop := b.LogProgress("Test", file)
+		if _, err := file.Read(make([]byte, 1<<20)); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(90 * time.Second)
+		stop()
+		time.Sleep(time.Hour)
+
+		if expected := []string{"Copied 1 of 4 MiB (25%) so far."}; !slices.Equal(lines, expected) {
+			t.Errorf("expected %q, got %q", expected, lines)
+		}
+	})
 }

@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox"
@@ -133,11 +134,18 @@ func (b *dropboxStorage) Copy(file string) (returnErr error) {
 
 	const chunkSize = 148 * 1024 * 1024 // 148MB
 	var offset uint64 = 0
+	var uploaded atomic.Int64
 	var guard = make(chan struct{}, b.concurrencyLevel)
 	var errorChn = make(chan error, b.concurrencyLevel)
 	var EOFChn = make(chan bool, b.concurrencyLevel)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+
+	// Up to concurrencyLevel chunks are held in memory while uploading, so the
+	// offset of the file would be far ahead of what has been sent.
+	defer b.LogProgressFunc(b.Name(), r, func() (int64, error) {
+		return uploaded.Load(), nil
+	})()
 
 loop:
 	for {
@@ -193,6 +201,7 @@ loop:
 				errorChn <- errwrap.Wrap(err, "error appending the file to the upload session")
 				return
 			}
+			uploaded.Add(int64(bytesRead))
 		}()
 	}
 

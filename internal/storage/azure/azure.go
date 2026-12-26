@@ -114,6 +114,7 @@ func (b *azureBlobStorage) Copy(file string) error {
 		return errwrap.Wrap(err, fmt.Sprintf("error opening file %s", file))
 	}
 
+	stop := b.LogProgress(b.Name(), fileReader)
 	_, err = b.client.UploadStream(
 		context.Background(),
 		b.containerName,
@@ -121,6 +122,7 @@ func (b *azureBlobStorage) Copy(file string) error {
 		fileReader,
 		b.uploadStreamOptions,
 	)
+	stop()
 	if err != nil {
 		return errwrap.Wrap(err, fmt.Sprintf("error uploading file %s", file))
 	}
