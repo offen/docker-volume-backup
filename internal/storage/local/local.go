@@ -47,7 +47,7 @@ func (b *localStorage) Name() string {
 func (b *localStorage) Copy(file string) error {
 	_, name := path.Split(file)
 
-	if err := copyFile(file, path.Join(b.DestinationPath, name)); err != nil {
+	if err := b.copyFile(file, path.Join(b.DestinationPath, name)); err != nil {
 		return errwrap.Wrap(err, "error copying file to archive")
 	}
 	b.Log(storage.LogLevelInfo, b.Name(), "Stored copy of backup `%s` in `%s`.", file, b.DestinationPath)
@@ -148,7 +148,7 @@ func (b *localStorage) Prune(deadline time.Time, pruningPrefix string) (*storage
 }
 
 // copy creates a copy of the file located at `dst` at `src`.
-func copyFile(src, dst string) (returnErr error) {
+func (b *localStorage) copyFile(src, dst string) (returnErr error) {
 	in, err := os.Open(src)
 	if err != nil {
 		returnErr = err
@@ -164,7 +164,17 @@ func copyFile(src, dst string) (returnErr error) {
 		return
 	}
 
+	// The kernel may copy the file by itself, in which case the offset of the
+	// source file moves in steps of 2GiB only.
+	stop := b.LogProgressFunc(b.Name(), in, func() (int64, error) {
+		info, err := out.Stat()
+		if err != nil {
+			return 0, err
+		}
+		return info.Size(), nil
+	})
 	_, err = io.Copy(out, in)
+	stop()
 	if err != nil {
 		return errors.Join(err, out.Close())
 	}

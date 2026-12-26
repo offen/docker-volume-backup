@@ -4,10 +4,13 @@
 package storage
 
 import (
+	"io"
+	"os"
 	"path"
 	"time"
 
 	"github.com/offen/docker-volume-backup/internal/errwrap"
+	"github.com/offen/docker-volume-backup/internal/progress"
 )
 
 // Backend is an interface for defining functions which all storage providers support.
@@ -39,9 +42,38 @@ type LogLevel int
 const (
 	LogLevelInfo LogLevel = iota
 	LogLevelWarning
+	LogLevelProgress
 )
 
 type Log func(logType LogLevel, context string, msg string, params ...any)
+
+// LogProgress regularly logs how much of the given file has been copied until
+// the returned function is called. Clients read the file from start to end, so
+// its offset can be used. Wrapping the file in a counting reader instead would
+// hide methods like Seek or Stat, which some clients need for finding its size.
+func (b *StorageBackend) LogProgress(context string, file *os.File) (stop func()) {
+	return b.LogProgressFunc(context, file, func() (int64, error) {
+		return file.Seek(0, io.SeekCurrent)
+	})
+}
+
+// LogProgressFunc is like LogProgress, but for backends that know the number of
+// copied bytes themselves.
+func (b *StorageBackend) LogProgressFunc(context string, file *os.File, copied func() (int64, error)) (stop func()) {
+	return progress.Start(func() {
+		info, err := file.Stat()
+		if err != nil {
+			return
+		}
+		n, err := copied()
+		if err != nil {
+			return
+		}
+		b.Log(LogLevelProgress, context, "Copied %d of %d MiB (%.0f%%) so far.",
+			n>>20, info.Size()>>20, float64(n)/float64(info.Size())*100,
+		)
+	})
+}
 
 // PruneStats is a wrapper struct for returning stats after pruning
 type PruneStats struct {
