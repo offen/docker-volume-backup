@@ -38,10 +38,6 @@ type Config struct {
 
 // NewStorageBackend creates and initializes a new Dropbox storage backend.
 func NewStorageBackend(opts Config, logFunc storage.Log) (storage.Backend, error) {
-	if err := validateConfig(opts); err != nil {
-		return nil, err
-	}
-
 	tokenUrl, _ := url.JoinPath(opts.OAuth2Endpoint, "oauth2/token")
 
 	conf := &oauth2.Config{
@@ -84,23 +80,6 @@ func NewStorageBackend(opts Config, logFunc storage.Log) (storage.Backend, error
 		client:           client,
 		concurrencyLevel: opts.ConcurrencyLevel,
 	}, nil
-}
-
-func validateConfig(opts Config) error {
-	var missing []string
-	if opts.AppKey == "" {
-		missing = append(missing, "DROPBOX_APP_KEY")
-	}
-	if opts.AppSecret == "" {
-		missing = append(missing, "DROPBOX_APP_SECRET")
-	}
-	if opts.RefreshToken == "" {
-		missing = append(missing, "DROPBOX_REFRESH_TOKEN")
-	}
-	if len(missing) > 0 {
-		return errwrap.Wrap(nil, fmt.Sprintf("missing required configuration: %s", strings.Join(missing, ", ")))
-	}
-	return nil
 }
 
 // splitNamespacePath splits a Dropbox namespace path ("ns:<digits>" or

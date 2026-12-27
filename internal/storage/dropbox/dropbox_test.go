@@ -3,14 +3,7 @@
 
 package dropbox
 
-import (
-	"strings"
-	"testing"
-
-	"github.com/offen/docker-volume-backup/internal/storage"
-)
-
-func noopLog(storage.LogLevel, string, string, ...any) {}
+import "testing"
 
 func TestNormalizeRemotePath(t *testing.T) {
 	for _, test := range []struct {
@@ -43,41 +36,5 @@ func TestNormalizeRemotePath(t *testing.T) {
 		if got := normalizeRemotePath(test.input); got != test.want {
 			t.Errorf("normalizeRemotePath(%q) = %q, want %q", test.input, got, test.want)
 		}
-	}
-}
-
-func TestNewStorageBackendMissingCredentials(t *testing.T) {
-	for _, test := range []struct {
-		name        string
-		cfg         Config
-		wantMissing []string
-	}{
-		{
-			name:        "missing refresh token",
-			cfg:         Config{AppKey: "key", AppSecret: "secret"},
-			wantMissing: []string{"DROPBOX_REFRESH_TOKEN"},
-		},
-		{
-			name:        "missing app key and secret",
-			cfg:         Config{RefreshToken: "token"},
-			wantMissing: []string{"DROPBOX_APP_KEY", "DROPBOX_APP_SECRET"},
-		},
-		{
-			name:        "missing app secret",
-			cfg:         Config{AppKey: "key", RefreshToken: "token"},
-			wantMissing: []string{"DROPBOX_APP_SECRET"},
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := NewStorageBackend(test.cfg, noopLog)
-			if err == nil {
-				t.Fatal("Expected error for partially configured Dropbox backend, got nil")
-			}
-			for _, key := range test.wantMissing {
-				if !strings.Contains(err.Error(), key) {
-					t.Errorf("Expected error %q to mention %q", err.Error(), key)
-				}
-			}
-		})
 	}
 }

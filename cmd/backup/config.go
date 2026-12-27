@@ -397,6 +397,27 @@ func (c *Config) resolve() (reset func() error, warnings []string, err error) {
 			return
 		}
 	}
+
+	if c.DropboxRefreshToken != "" || c.DropboxAppKey != "" || c.DropboxAppSecret != "" {
+		var missing []string
+		if c.DropboxAppKey == "" {
+			missing = append(missing, "DROPBOX_APP_KEY")
+		}
+		if c.DropboxAppSecret == "" {
+			missing = append(missing, "DROPBOX_APP_SECRET")
+		}
+		if c.DropboxRefreshToken == "" {
+			missing = append(missing, "DROPBOX_REFRESH_TOKEN")
+		}
+		if len(missing) > 0 {
+			warnings = append(warnings,
+				fmt.Sprintf(
+					"Dropbox backend is partially configured (missing %s) and will be skipped.",
+					strings.Join(missing, ", "),
+				),
+			)
+		}
+	}
 	return
 }
 
