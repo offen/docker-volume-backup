@@ -60,7 +60,7 @@ func loadConfig(lookup envProxy) (*Config, error) {
 		case !okValue && okFile: // only file
 			contents, err := os.ReadFile(location)
 			if err != nil {
-				return "", false
+				panic(errwrap.Wrap(err, fmt.Sprintf("error reading file given in %s_FILE", key)))
 			}
 			return string(contents), true
 		case okValue && okFile: // both
