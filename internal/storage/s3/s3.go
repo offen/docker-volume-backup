@@ -113,7 +113,7 @@ func (v *s3Storage) Name() string {
 }
 
 // Copy copies the given file to the S3/Minio storage backend.
-func (b *s3Storage) Copy(file string) error {
+func (b *s3Storage) Copy(file string) (returnErr error) {
 	_, name := path.Split(file)
 	putObjectOptions := minio.PutObjectOptions{
 		ContentType:    "application/tar+gzip",
@@ -121,7 +121,15 @@ func (b *s3Storage) Copy(file string) error {
 		SendContentMd5: true,
 	}
 
-	srcFileInfo, err := os.Stat(file)
+	f, err := os.Open(file)
+	if err != nil {
+		return errwrap.Wrap(err, "error reading the local file")
+	}
+	defer func() {
+		returnErr = errors.Join(returnErr, f.Close())
+	}()
+
+	srcFileInfo, err := f.Stat()
 	if err != nil {
 		return errwrap.Wrap(err, "error reading the local file")
 	}
@@ -142,7 +150,10 @@ func (b *s3Storage) Copy(file string) error {
 	putObjectOptions.ConcurrentStreamParts = true
 	putObjectOptions.NumThreads = 4
 
-	if _, err := b.client.FPutObject(context.Background(), b.bucket, path.Join(b.DestinationPath, name), file, putObjectOptions); err != nil {
+	stop := b.LogProgress(b.Name(), f)
+	_, err = b.client.PutObject(context.Background(), b.bucket, path.Join(b.DestinationPath, name), f, srcFileInfo.Size(), putObjectOptions)
+	stop()
+	if err != nil {
 		if errResp := minio.ToErrorResponse(err); errResp.Message != "" {
 			return errwrap.Wrap(
 				nil,

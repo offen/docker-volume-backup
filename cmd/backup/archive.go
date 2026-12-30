@@ -21,6 +21,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"github.com/klauspost/pgzip"
 	"github.com/offen/docker-volume-backup/internal/errwrap"
+	"github.com/offen/docker-volume-backup/internal/progress"
 )
 
 type missingSourceError struct {
@@ -53,6 +54,20 @@ func createArchive(files []string, inputFilePath, outputFilePath string, compres
 	}
 
 	return warnings, nil
+}
+
+// logFileSize regularly logs the size of a file that is being written until the
+// returned function is called.
+func (s *script) logFileSize(file string) (stop func()) {
+	return progress.Start(func() {
+		info, err := os.Stat(file)
+		if err != nil {
+			return
+		}
+		s.progressLogger.Info(
+			fmt.Sprintf("Wrote %d MiB to `%s` so far.", info.Size()>>20, file),
+		)
+	})
 }
 
 func stripTrailingSlashes(path string) string {

@@ -233,7 +233,9 @@ func (b *sshStorage) copyFile(source *os.File, size int64, name string) (returnE
 		}
 	}()
 
+	stop := b.LogProgress(b.Name(), source)
 	written, err := io.Copy(destination, source)
+	stop()
 	if err != nil {
 		returnErr = errwrap.Wrap(err, "error uploading the file")
 		return

@@ -102,7 +102,9 @@ func (b *googleDriveStorage) Copy(file string) (returnErr error) {
 	}
 
 	createCall := b.client.Files.Create(driveFile).SupportsAllDrives(true).Fields("id")
+	stop := b.LogProgress(b.Name(), f)
 	created, err := createCall.Media(f).Do()
+	stop()
 	if err != nil {
 		returnErr = errwrap.Wrap(err, fmt.Sprintf("failed to upload %s", name))
 		return

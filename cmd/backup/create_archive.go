@@ -71,7 +71,9 @@ func (s *script) createArchive() error {
 		return errwrap.Wrap(err, "error walking filesystem tree")
 	}
 
+	stop := s.logFileSize(tarFile)
 	warnings, err := createArchive(filesEligibleForBackup, backupSources, tarFile, s.c.BackupCompression.String(), s.c.GzipParallelism.Int(), s.c.BackupFailOnVolatileFilesystem)
+	stop()
 	for _, warning := range warnings {
 		s.logger.Warn("Skipped file when creating archive", "error", warning)
 	}

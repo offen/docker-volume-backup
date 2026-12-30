@@ -214,7 +214,10 @@ func (s *script) doEncrypt(
 		}
 	}()
 
-	if _, err := io.Copy(dst, src); err != nil {
+	stop := s.logFileSize(encFile)
+	_, err = io.Copy(dst, src)
+	stop()
+	if err != nil {
 		return errwrap.Wrap(err, "error writing ciphertext to file")
 	}
 

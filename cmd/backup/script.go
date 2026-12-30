@@ -31,13 +31,16 @@ import (
 // script holds all the stateful information required to orchestrate a
 // single backup run.
 type script struct {
-	cli       *client.Client
-	storages  []storage.Backend
-	logger    *slog.Logger
-	sender    *router.ServiceRouter
-	template  *template.Template
-	hooks     []hook
-	hookLevel hookLevel
+	cli      *client.Client
+	storages []storage.Backend
+	logger   *slog.Logger
+	// progressLogger is not included in the log output that is passed to
+	// notifications, as long running backups would flood these otherwise.
+	progressLogger *slog.Logger
+	sender         *router.ServiceRouter
+	template       *template.Template
+	hooks          []hook
+	hookLevel      hookLevel
 
 	file  string
 	stats *Stats
@@ -54,8 +57,9 @@ type script struct {
 func newScript(c *Config) *script {
 	stdOut, logBuffer := buffer(os.Stdout)
 	return &script{
-		c:      c,
-		logger: slog.New(slog.NewTextHandler(stdOut, nil)),
+		c:              c,
+		logger:         slog.New(slog.NewTextHandler(stdOut, nil)),
+		progressLogger: slog.New(slog.NewTextHandler(os.Stdout, nil)),
 		stats: &Stats{
 			StartTime: time.Now(),
 			LogOutput: logBuffer,
@@ -142,6 +146,8 @@ func (s *script) init() error {
 		switch logType {
 		case storage.LogLevelWarning:
 			s.logger.Warn(fmt.Sprintf(msg, params...), "storage", context)
+		case storage.LogLevelProgress:
+			s.progressLogger.Info(fmt.Sprintf(msg, params...), "storage", context)
 		default:
 			s.logger.Info(fmt.Sprintf(msg, params...), "storage", context)
 		}
