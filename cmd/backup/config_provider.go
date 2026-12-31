@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -50,6 +51,7 @@ type envProxy func(string) (string, bool)
 
 // loadConfig creates a config object using the given lookup function
 func loadConfig(lookup envProxy) (*Config, error) {
+	var lookupErrors []error
 	envconfig.Lookup = func(key string) (string, bool) {
 		value, okValue := lookup(key)
 		location, okFile := lookup(key + "_FILE")
@@ -60,11 +62,13 @@ func loadConfig(lookup envProxy) (*Config, error) {
 		case !okValue && okFile: // only file
 			contents, err := os.ReadFile(location)
 			if err != nil {
+				lookupErrors = append(lookupErrors, errwrap.Wrap(err, fmt.Sprintf("error reading configuration from file %s", location)))
 				return "", false
 			}
 			return string(contents), true
 		case okValue && okFile: // both
-			panic(errwrap.Wrap(nil, fmt.Sprintf("both %s and %s_FILE are set!", key, key)))
+			lookupErrors = append(lookupErrors, errwrap.Wrap(nil, fmt.Sprintf("both %s and %s_FILE are set!", key, key)))
+			return "", false
 		default: // neither, ignore
 			return "", false
 		}
@@ -75,7 +79,7 @@ func loadConfig(lookup envProxy) (*Config, error) {
 		return nil, errwrap.Wrap(err, "failed to process configuration values")
 	}
 
-	return c, nil
+	return c, errors.Join(lookupErrors...)
 }
 
 func loadConfigFromEnvVars() (*Config, error) {
